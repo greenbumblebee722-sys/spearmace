@@ -66,11 +66,7 @@ public class SpearMaceMod implements ModInitializer {
 				Box area = target.getBoundingBox().expand(3.5);
 				for (LivingEntity other : world.getEntitiesByClass(LivingEntity.class, area,
 						e -> e != attacker && e != target && e.isAlive())) {
-					double dx = other.getX() - target.getX();
-					double dz = other.getZ() - target.getZ();
-					double len = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
-					other.addVelocity(dx / len * 0.6, 0.4, dz / len * 0.6);
-					other.velocityModified = true;
+					other.takeKnockback(0.6, target.getX() - other.getX(), target.getZ() - other.getZ());
 				}
 			} finally {
 				smashing = false;
