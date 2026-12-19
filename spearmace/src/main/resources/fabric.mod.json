@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "spearmace",
+  "version": "${version}",
+  "name": "Spear Mace",
+  "description": "A candy-striped hybrid of the spear and the mace: lunge with the charge attack, then smash down for mace damage.",
+  "authors": ["You"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.example.spearmace.SpearMaceMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
