@@ -2,6 +2,7 @@ package com.example.spearmace;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.Item;
@@ -11,12 +12,18 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Rarity;
 import net.minecraft.util.math.Box;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public class SpearMaceMod implements ModInitializer {
 	public static final String MOD_ID = "spearmace";
@@ -24,24 +31,35 @@ public class SpearMaceMod implements ModInitializer {
 	/** Re-entrancy guard: the bonus damage below triggers the same damage event again. */
 	private static boolean smashing = false;
 
+	/** Highest point each player has reached during their current fall. */
+	private static final Map<UUID, Double> PEAK_Y = new HashMap<>();
+
 	public static Item SPEAR_MACE;
 
 	@Override
 	public void onInitialize() {
 		RegistryKey<Item> key = RegistryKey.of(RegistryKeys.ITEM, Identifier.of(MOD_ID, "spear_mace"));
 
-		// Same spear component set as vanilla (jab, charge/lunge, reach, swing animation, etc.),
-		// built on the diamond tier. Arguments follow the vanilla spear tuning:
-		// swing time, charge damage multiplier, charge delay,
-		// dismount (time, speed), knockback (time, speed), damage (time, speed)
 		SPEAR_MACE = Registry.register(Registries.ITEM, key, new Item(
 				new Item.Settings()
 						.registryKey(key)
 						.rarity(Rarity.EPIC)
-						.spear(ToolMaterial.DIAMOND, 0.95F, 0.95F, 0.5F, 2.5F, 8.5F, 6.75F, 5.1F, 11.25F, 4.6F)
+						.sword(ToolMaterial.DIAMOND, 2.0F, -3.4F)
 		));
 
 		ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(entries -> entries.add(SPEAR_MACE));
+
+		// Track fall height ourselves (works in creative, where the built-in counter is unreliable).
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+				double y = p.getY();
+				if (p.isOnGround() || p.getAbilities().flying || p.isTouchingWater() || p.hasVehicle()) {
+					PEAK_Y.put(p.getUuid(), y);
+				} else {
+					PEAK_Y.merge(p.getUuid(), y, Math::max);
+				}
+			}
+		});
 
 		// Mace behaviour: any hit with the Spear Mace after falling >1.5 blocks smashes.
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((target, source, baseDamage, damageTaken, blocked) -> {
@@ -51,6 +69,12 @@ public class SpearMaceMod implements ModInitializer {
 			if (!(target.getEntityWorld() instanceof ServerWorld world)) return;
 
 			double fall = attacker.fallDistance;
+			if (attacker instanceof ServerPlayerEntity sp) {
+				Double peak = PEAK_Y.get(sp.getUuid());
+				if (peak != null && !sp.isOnGround() && !sp.getAbilities().flying) {
+					fall = Math.max(fall, peak - sp.getY());
+				}
+			}
 			if (fall <= 1.5) return;
 
 			// Vanilla mace curve: 4/block for the first 3, 2/block up to 8, then 1/block.
@@ -73,8 +97,13 @@ public class SpearMaceMod implements ModInitializer {
 			}
 
 			attacker.fallDistance = 0;
+			if (attacker instanceof ServerPlayerEntity sp2) {
+				PEAK_Y.put(sp2.getUuid(), sp2.getY());
+				sp2.sendMessage(Text.literal("SMASH! +" + (int) bonus), true);
+			}
 			world.playSound(null, target.getBlockPos(), SoundEvents.ITEM_MACE_SMASH_GROUND,
 					SoundCategory.PLAYERS, 1.0F, 1.0F);
 		});
 	}
 }
+
