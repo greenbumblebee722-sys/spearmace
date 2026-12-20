@@ -54,7 +54,7 @@ public class SpearMaceItem extends MaceItem {
 
 		player.networkHandler.sendPacket(new EntityVelocityUpdateS2CPacket(player));
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.ITEM_WIND_CHARGE_THROW, SoundCategory.PLAYERS, 1.0F, 1.0F);
+				SoundEvents.ITEM_MACE_SMASH_GROUND, SoundCategory.PLAYERS, 1.0F, 1.0F);
 
 		return ActionResult.SUCCESS;
 	}
